@@ -18,7 +18,7 @@ const connectDB = require("./src/config/db");
 
 const start_server = async () => {
   await connectDB();
-  app.listen(port, () => {
+  app.listen(port, "0.0.0.0", () => {
     console.log(`Server is listening at port ${port}`);
   });
 };
