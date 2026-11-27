@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  Secure Authentication | Expense Analytics | User Data Isolation | Hardened API
+  Secure Authentication | Expense Analytics | Interactive Charts | 
 </p>
 
 ---
