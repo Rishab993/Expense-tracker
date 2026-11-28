@@ -26,8 +26,14 @@ npm run build
 ```
 
 The browser sends the backend's HttpOnly auth cookie with credentialed API
-requests. The frontend stores no session token. Deploy the frontend and API
-under the same site so the backend's `SameSite=Lax` cookie is sent.
+requests. The frontend stores no session token. Set the production frontend's
+`NEXT_PUBLIC_API_URL` to the deployed API URL (including `/api`) before the
+Vercel build, and set the API's `FRONTEND_URL` to the frontend's exact origin.
+In production, the API sets a `Secure`, `SameSite=None` cookie so cross-site
+API requests can include the session.
+Browsers may block third-party cookies, so deploying both apps under the same
+site (for example, on subdomains of one custom domain) is the most reliable
+setup.
 
 ## API constraints reflected in the UI
 

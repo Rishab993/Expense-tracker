@@ -94,7 +94,13 @@ test("authenticates users and scopes expense operations to their account", async
   };
 
   const server = app.listen(0);
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      })
+  );
   await new Promise((resolve) => server.once("listening", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const request = (path, options = {}) =>
@@ -111,9 +117,33 @@ test("authenticates users and scopes expense operations to their account", async
     assert.ok(cookie && cookie.includes("HttpOnly"));
     return cookie.match(/auth_token=([^;]+)/)[1];
   };
+  const withNodeEnv = async (nodeEnv, operation) => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = nodeEnv;
+    try {
+      return await operation();
+    } finally {
+      process.env.NODE_ENV = originalNodeEnv;
+    }
+  };
 
   const unauthenticated = await request("/api/expenses");
   assert.equal(unauthenticated.status, 401);
+
+  const preflight = await request("/api/auth/login", {
+    method: "OPTIONS",
+    headers: {
+      Origin: process.env.FRONTEND_URL,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(
+    preflight.headers.get("access-control-allow-origin"),
+    process.env.FRONTEND_URL
+  );
+  assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
 
   const crossOrigin = await request("/api/auth/register", {
     method: "POST",
@@ -125,6 +155,7 @@ test("authenticates users and scopes expense operations to their account", async
     }),
   });
   assert.equal(crossOrigin.status, 403);
+  assert.equal(crossOrigin.headers.get("access-control-allow-origin"), null);
 
   const injection = await request("/api/auth/register", {
     method: "POST",
@@ -138,16 +169,21 @@ test("authenticates users and scopes expense operations to their account", async
   });
   assert.equal(injection.status, 400);
 
-  const registration = await request("/api/auth/register", {
-    method: "POST",
-    headers: frontendHeaders,
-    body: JSON.stringify({
-      name: user.name,
-      email: user.email,
-      password: "password123",
-    }),
-  });
+  const registration = await withNodeEnv("production", () =>
+    request("/api/auth/register", {
+      method: "POST",
+      headers: frontendHeaders,
+      body: JSON.stringify({
+        name: user.name,
+        email: user.email,
+        password: "password123",
+      }),
+    })
+  );
   assert.equal(registration.status, 201);
+  assert.match(registration.headers.get("set-cookie"), /SameSite=None/i);
+  assert.match(registration.headers.get("set-cookie"), /Secure/i);
+  assert.match(registration.headers.get("set-cookie"), /Path=\//i);
   const registrationBody = await registration.json();
   assert.equal("password" in registrationBody.data, false);
   const registrationCookie = cookieFrom(registration);
@@ -157,12 +193,17 @@ test("authenticates users and scopes expense operations to their account", async
   });
   assert.equal(me.status, 200);
 
-  const login = await request("/api/auth/login", {
-    method: "POST",
-    headers: frontendHeaders,
-    body: JSON.stringify({ email: user.email, password: "password123" }),
-  });
+  const login = await withNodeEnv("production", () =>
+    request("/api/auth/login", {
+      method: "POST",
+      headers: frontendHeaders,
+      body: JSON.stringify({ email: user.email, password: "password123" }),
+    })
+  );
   assert.equal(login.status, 200);
+  assert.match(login.headers.get("set-cookie"), /SameSite=None/i);
+  assert.match(login.headers.get("set-cookie"), /Secure/i);
+  assert.match(login.headers.get("set-cookie"), /Path=\//i);
   const loginCookie = cookieFrom(login);
   const authHeaders = {
     ...frontendHeaders,
@@ -243,11 +284,16 @@ test("authenticates users and scopes expense operations to their account", async
   assert.equal(remove.status, 404);
   assert.equal(String(queriedExpense.userId), String(userId));
 
-  const logout = await request("/api/auth/logout", {
-    method: "POST",
-    headers: authHeaders,
-  });
+  const logout = await withNodeEnv("production", () =>
+    request("/api/auth/logout", {
+      method: "POST",
+      headers: authHeaders,
+    })
+  );
   assert.equal(logout.status, 200);
+  assert.match(logout.headers.get("set-cookie"), /SameSite=None/i);
+  assert.match(logout.headers.get("set-cookie"), /Secure/i);
+  assert.match(logout.headers.get("set-cookie"), /Path=\//i);
   user.tokenVersion += 1;
 
   const invalidatedSession = await request("/api/auth/me", {

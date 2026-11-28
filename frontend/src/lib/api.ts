@@ -73,9 +73,35 @@ export class ApiError extends Error {
   }
 }
 
-const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api"
-).replace(/\/+$/, "");
+const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+const isProduction = process.env.NODE_ENV === "production";
+
+if (isProduction && !configuredApiBaseUrl) {
+  throw new Error("NEXT_PUBLIC_API_URL must be configured for production.");
+}
+
+const apiBaseUrl = (configuredApiBaseUrl || "http://localhost:4000/api").replace(
+  /\/+$/,
+  "",
+);
+
+if (isProduction) {
+  let parsedApiBaseUrl: URL;
+  try {
+    parsedApiBaseUrl = new URL(apiBaseUrl);
+  } catch {
+    throw new Error("NEXT_PUBLIC_API_URL must be an absolute HTTPS URL.");
+  }
+
+  if (
+    parsedApiBaseUrl.protocol !== "https:" ||
+    ["localhost", "127.0.0.1", "::1"].includes(parsedApiBaseUrl.hostname)
+  ) {
+    throw new Error(
+      "NEXT_PUBLIC_API_URL must use HTTPS and cannot point to localhost.",
+    );
+  }
+}
 
 async function request<T>(
   path: string,
